@@ -5,6 +5,7 @@ import {
   database,
   deletionVerificationAuth,
   dynamicOriginsAuth,
+  oauthProviderAuths,
   oneTimeTokenAuths,
   twoFactorAuths,
   twoProvidersAuth,
@@ -173,6 +174,14 @@ const server = Bun.serve({
       const prefix = referenceConfig.basePath + suffix;
       if (url.pathname === prefix || url.pathname.startsWith(prefix + "/")) {
         return twoFactorAuths[suffix]!.handler(request);
+      }
+    }
+    for (const suffix of Object.keys(oauthProviderAuths).sort(
+      (a, b) => b.length - a.length,
+    )) {
+      const prefix = referenceConfig.basePath + suffix;
+      if (url.pathname === prefix || url.pathname.startsWith(prefix + "/")) {
+        return oauthProviderAuths[suffix]!.handler(request);
       }
     }
     return auth.handler(request);

@@ -1,5 +1,10 @@
 import { getMigrations } from "better-auth/db/migration";
-import { auth, database, twoFactorAuths } from "./auth.ts";
+import {
+  auth,
+  database,
+  oauthProviderAuths,
+  twoFactorAuths,
+} from "./auth.ts";
 
 try {
   const { toBeCreated, toBeAdded, runMigrations } = await getMigrations(
@@ -17,6 +22,15 @@ try {
     twoFactorAuths["-2fa"]!.options,
   );
   await twoFactorMigrations.runMigrations();
+  const oauthProviderMigrations = await getMigrations(
+    oauthProviderAuths["-oauth"]!.options,
+  );
+  await oauthProviderMigrations.runMigrations();
+  // The plugin reads its tables when it starts. Let that end before the
+  // database closes.
+  await Promise.allSettled(
+    Object.values(oauthProviderAuths).map((instance) => instance.$context),
+  );
 } finally {
   database.close();
 }

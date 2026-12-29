@@ -1,10 +1,12 @@
 package mongodb
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 
 	betterauth "github.com/eadwinCode/better-auth-go"
+	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
@@ -90,5 +92,29 @@ func TestCollectionsMustNotShareACollection(t *testing.T) {
 	})
 	if err == nil || !strings.Contains(err.Error(), "map to collection") {
 		t.Fatalf("two models sharing one collection was accepted: %v", err)
+	}
+}
+
+// The driver hands nested documents back as bson.D. Callers must see plain
+// maps, or metadata reads as empty.
+func TestNestedDocumentsBecomePlainMaps(t *testing.T) {
+	record := fromMongoRecord(bson.M{
+		"_id": "row-1",
+		"metadata": bson.D{
+			{Key: "userId", Value: "user-1"},
+			{Key: "nested", Value: bson.D{{Key: "_id", Value: "kept"}}},
+			{Key: "list", Value: bson.A{bson.D{{Key: "a", Value: "b"}}}},
+		},
+	})
+	want := betterauth.Record{
+		"id": "row-1",
+		"metadata": map[string]any{
+			"userId": "user-1",
+			"nested": map[string]any{"_id": "kept"},
+			"list":   []any{map[string]any{"a": "b"}},
+		},
+	}
+	if !reflect.DeepEqual(record, want) {
+		t.Fatalf("record=%#v", record)
 	}
 }
