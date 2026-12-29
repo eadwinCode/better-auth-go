@@ -2,6 +2,7 @@ package sso
 
 import (
 	"bytes"
+	"compress/flate"
 	"crypto"
 	"crypto/ecdsa"
 	"crypto/rsa"
@@ -29,6 +30,10 @@ const (
 	samlAssertionNamespace = "urn:oasis:names:tc:SAML:2.0:assertion"
 	samlProtocolNamespace  = "urn:oasis:names:tc:SAML:2.0:protocol"
 	xmlSignatureNamespace  = "http://www.w3.org/2000/09/xmldsig#"
+
+	// maxSAMLElements is the limit of goxmldsig for one signed element. Above
+	// it crewjam/saml reads a nil pointer, so check before calling it.
+	maxSAMLElements = 1000
 )
 
 func serviceProvider(
@@ -235,6 +240,10 @@ func validateRawSAMLAssertion(encoded string, config *SAMLConfig) error {
 		return errors.New("sso: SAML response has an invalid root element")
 	}
 
+	if err = boundSAMLElements(root); err != nil {
+		return err
+	}
+
 	var assertions []*etree.Element
 	var encryptedAssertions []*etree.Element
 	walkElements(root, func(element *etree.Element) {
@@ -314,6 +323,46 @@ func validateRawSAMLAssertion(encoded string, config *SAMLConfig) error {
 		return errors.New("sso: SAML signature authenticated a different assertion")
 	}
 	return nil
+}
+
+func boundSAMLElements(root *etree.Element) error {
+	count := 0
+	walkElements(root, func(*etree.Element) { count++ })
+	if count > maxSAMLElements {
+		return errSAMLElements
+	}
+	return nil
+}
+
+// validateSAMLLogoutResponse checks the size before the library reads the
+// response. A response in the query is compressed.
+func validateSAMLLogoutResponse(sp *saml.ServiceProvider, request *http.Request, limit int64) error {
+	encoded := request.URL.Query().Get("SAMLResponse")
+	compressed := encoded != ""
+	if !compressed {
+		encoded = request.PostForm.Get("SAMLResponse")
+	}
+	raw, err := base64.StdEncoding.DecodeString(encoded)
+	if err != nil {
+		return errors.New("sso: malformed SAML response")
+	}
+	if compressed {
+		raw, err = io.ReadAll(io.LimitReader(flate.NewReader(bytes.NewReader(raw)), limit+1))
+		if err != nil {
+			return errors.New("sso: malformed SAML response")
+		}
+		if int64(len(raw)) > limit {
+			return errors.New("sso: SAML response is too large")
+		}
+	}
+	document := etree.NewDocument()
+	if err = document.ReadFromBytes(raw); err != nil || document.Root() == nil {
+		return errors.New("sso: malformed SAML response XML")
+	}
+	if err = boundSAMLElements(document.Root()); err != nil {
+		return err
+	}
+	return sp.ValidateLogoutResponseRequest(request)
 }
 
 func walkElements(root *etree.Element, visit func(*etree.Element)) {
@@ -622,7 +671,9 @@ func (instance *runtime) samlLogoutCallback(
 	if err != nil {
 		return nil, providerFailure(err)
 	}
-	if err = sp.ValidateLogoutResponseRequest(ctx.Request); err != nil {
+	if err = validateSAMLLogoutResponse(
+		sp, ctx.Request, instance.config.SAML.MaxResponseSize,
+	); err != nil {
 		return nil, invalidState(err)
 	}
 	response := &betterauth.PluginResponse{

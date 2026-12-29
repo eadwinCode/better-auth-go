@@ -1,9 +1,11 @@
 package sso
 
 import (
+	"errors"
 	"net/http"
 
 	betterauth "github.com/eadwinCode/better-auth-go"
+	"github.com/russellhaering/goxmldsig/etreeutils"
 )
 
 func reservedProviderIDError() error {
@@ -45,7 +47,17 @@ func providerFailure(err error) error {
 	)
 }
 
+var errSAMLElements = errors.New("sso: SAML response has too many XML elements")
+
 func invalidState(err error) error {
+	// The library can stop a little earlier than we do.
+	if errors.Is(err, errSAMLElements) || errors.Is(err, etreeutils.ErrTraversalLimit) {
+		return betterauth.NewError(
+			betterauth.CodeBadRequest,
+			"The SSO response is too large. It may list too many groups.",
+			http.StatusBadRequest, err,
+		)
+	}
 	return betterauth.NewError(
 		betterauth.CodeInvalidToken, "The SSO response is invalid or expired.",
 		http.StatusBadRequest, err,

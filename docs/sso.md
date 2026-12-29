@@ -98,6 +98,9 @@ See [ADR 0007](./adr/0007-enterprise-sso.md). In particular:
 - `WantAssertionsSigned` is enforced as configured, and generated SP metadata
   carries the matching assertion/request signing policy within the configured
   metadata size bound;
+- a SAML response must hold an `AudienceRestriction` with the `spEntityId` and a
+  `bearer` `SubjectConfirmation`, and at most about 1,000 XML elements; let the
+  identity provider send only the groups you need;
 - callback and RelayState destinations must be same-origin or exact trusted
   origins;
 - provider secrets are encrypted and omitted from public records;

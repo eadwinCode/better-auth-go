@@ -375,13 +375,25 @@ func signedSAMLResponse(
 	); err != nil {
 		t.Fatal(err)
 	}
+	return signSAMLDocument(t, key, certificate, document, signResponse, signAssertion)
+}
+
+func signSAMLDocument(
+	t *testing.T,
+	key crypto.Signer,
+	certificate *x509.Certificate,
+	document *etree.Document,
+	signResponse bool,
+	signAssertion bool,
+) string {
+	t.Helper()
 	context, err := dsig.NewSigningContext(key, [][]byte{certificate.Raw})
 	if err != nil {
 		t.Fatal(err)
 	}
 	context.IdAttribute = "ID"
 	if signAssertion {
-		assertion := document.Root().ChildElements()[0]
+		assertion := document.Root().SelectElement("Assertion")
 		namespaceContext, contextErr := etreeutils.NSBuildParentContext(assertion)
 		if contextErr != nil {
 			t.Fatal(contextErr)

@@ -4,6 +4,23 @@ All notable changes are documented here. Releases follow Semantic Versioning.
 
 ## [Unreleased]
 
+### Changed
+
+- Go 1.26 is now the oldest supported version. The fixed releases of
+  `golang.org/x/net` and `crewjam/saml` need it.
+- SAML sign-in is stricter. The identity provider must send an
+  `AudienceRestriction` with your `spEntityId` and a `bearer`
+  `SubjectConfirmation`. Before, a response without them was accepted.
+- A SAML response can hold at most about 1,000 XML elements, a limit of the
+  fixed `goxmldsig`. A user in more groups than that can sign in only if the
+  identity provider sends fewer groups. The error now says so.
+
+### Security
+
+- Updated five dependencies with known vulnerabilities: `golang.org/x/net`,
+  `crewjam/saml`, `russellhaering/goxmldsig`, `beevik/etree` and
+  `klauspost/compress`.
+
 ## [1.1.0] - 2026-10-12
 
 This release tracks Better Auth TypeScript **1.7.7**. It adds the
