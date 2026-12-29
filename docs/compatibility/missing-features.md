@@ -109,9 +109,11 @@ layer rather than a plugin.
 
 ### OAuth and OIDC servers
 
-- OAuth 2.1 authorization server;
+- OAuth 2.1 authorization server — experimental `plugin/oauthprovider`
+  ports the code flow for public clients (ADR 0023); client secrets, client
+  registration, JWT access tokens and introspection are missing;
 - OpenID Connect provider;
-- MCP provider authentication;
+- MCP provider authentication — see the line above;
 - device authorization grant.
 
 When the OAuth authorization/resource server is implemented, its protected

@@ -140,6 +140,52 @@ func Run(t *testing.T, factory Factory) {
 		}
 	})
 
+	t.Run("guarded changes have one winner", func(t *testing.T) {
+		adapter := factory(t)
+		ctx := context.Background()
+		where := func(id string) []betterauth.Where {
+			return []betterauth.Where{betterauth.Eq("id", id), betterauth.Eq("remaining", float64(1))}
+		}
+		for name, change := range map[string]func(string) (betterauth.Record, error){
+			"update": func(id string) (betterauth.Record, error) {
+				return adapter.Update(ctx, betterauth.UpdateQuery{
+					Model: "counter", Where: where(id), Update: betterauth.Record{"remaining": float64(0)},
+				})
+			},
+			"increment": func(id string) (betterauth.Record, error) {
+				return adapter.IncrementOne(ctx, betterauth.IncrementQuery{
+					Model: "counter", Where: where(id), Increment: map[string]float64{"remaining": -1},
+				})
+			},
+		} {
+			for round := range 10 {
+				id := fmt.Sprintf("guarded-%s-%d", name, round)
+				if _, err := adapter.Create(ctx, betterauth.CreateQuery{
+					Model: "counter", ForceAllowID: true,
+					Data: betterauth.Record{"id": id, "remaining": float64(1)},
+				}); err != nil {
+					t.Fatal(err)
+				}
+				var winners atomic.Int64
+				var wait sync.WaitGroup
+				for range 16 {
+					wait.Go(func() {
+						record, err := change(id)
+						if err != nil {
+							t.Errorf("%s: %v", name, err)
+						} else if record != nil {
+							winners.Add(1)
+						}
+					})
+				}
+				wait.Wait()
+				if winners.Load() != 1 {
+					t.Fatalf("%s: expected one winner, got %d", name, winners.Load())
+				}
+			}
+		}
+	})
+
 	t.Run("transaction rollback", func(t *testing.T) {
 		adapter := factory(t)
 		if !adapter.Capabilities().Transactions {

@@ -567,11 +567,13 @@ runbook is in [Production operations](./docs/production-operations.md).
 - [SCIM integration status](./docs/scim.md)
 - [One-time-token decision record](./docs/adr/0021-one-time-token.md)
 - [One-time-token guide](./docs/one-time-token.md)
+- [OAuth provider decision record](./docs/adr/0023-oauth-provider.md)
+- [OAuth provider guide](./docs/oauth-provider.md)
 - [Changelog](./CHANGELOG.md)
 
 The stable server plugin kernel and experimental passkey, two-factor,
-organization, enterprise SSO, SCIM, and one-time-token feature packages are
-implemented.
+organization, enterprise SSO, SCIM, one-time-token, and OAuth provider feature
+packages are implemented.
 Username, magic links, API keys, and other feature plugins remain separate
 compatibility milestones with their own threat models.
 

@@ -304,10 +304,8 @@ func (adapter *Adapter) Update(ctx context.Context, query betterauth.UpdateQuery
 	if err != nil {
 		return nil, err
 	}
-	id := adapter.idFields[query.Model]
 	statement := "UPDATE " + adapter.table(query.Model) + " SET " + strings.Join(assignments, ", ") +
-		" WHERE " + quote(id) + " = (SELECT " + quote(id) + " FROM " + adapter.table(query.Model) +
-		where + " LIMIT 1) RETURNING " + quoteList(selected)
+		adapter.oneRow(query.Model, where) + " RETURNING " + quoteList(selected)
 	row, err := scanRow(adapter.queryRow(ctx, statement, args...), selected)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
@@ -344,9 +342,8 @@ func (adapter *Adapter) Delete(ctx context.Context, query betterauth.DeleteQuery
 	if err != nil {
 		return err
 	}
-	id := adapter.idFields[query.Model]
-	_, err = adapter.exec(ctx, "DELETE FROM "+adapter.table(query.Model)+" WHERE "+quote(id)+
-		" = (SELECT "+quote(id)+" FROM "+adapter.table(query.Model)+where+" LIMIT 1)", args...)
+	_, err = adapter.exec(ctx,
+		"DELETE FROM "+adapter.table(query.Model)+adapter.oneRow(query.Model, where), args...)
 	return adapter.mapError(err)
 }
 
@@ -371,10 +368,8 @@ func (adapter *Adapter) ConsumeOne(ctx context.Context, query betterauth.DeleteQ
 	if err != nil {
 		return nil, err
 	}
-	id := adapter.idFields[query.Model]
-	statement := "DELETE FROM " + adapter.table(query.Model) + " WHERE " + quote(id) +
-		" = (SELECT " + quote(id) + " FROM " + adapter.table(query.Model) +
-		where + " LIMIT 1) RETURNING " + quoteList(selected)
+	statement := "DELETE FROM " + adapter.table(query.Model) +
+		adapter.oneRow(query.Model, where) + " RETURNING " + quoteList(selected)
 	row, err := scanRow(adapter.queryRow(ctx, statement, args...), selected)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
@@ -407,10 +402,8 @@ func (adapter *Adapter) IncrementOne(ctx context.Context, query betterauth.Incre
 	if err != nil {
 		return nil, err
 	}
-	id := adapter.idFields[query.Model]
 	statement := "UPDATE " + adapter.table(query.Model) + " SET " + strings.Join(assignments, ", ") +
-		" WHERE " + quote(id) + " = (SELECT " + quote(id) + " FROM " + adapter.table(query.Model) +
-		where + " LIMIT 1) RETURNING " + quoteList(selected)
+		adapter.oneRow(query.Model, where) + " RETURNING " + quoteList(selected)
 	row, err := scanRow(adapter.queryRow(ctx, statement, args...), selected)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
@@ -783,6 +776,14 @@ func (adapter *Adapter) where(
 		groups = append(groups, "("+strings.Join(orParts, " OR ")+")")
 	}
 	return " WHERE " + strings.Join(groups, " AND "), args, nil
+}
+
+// oneRow limits a change to one matching row. The inner query picks the row.
+// The conditions stand outside it too, because PostgreSQL checks only those
+// again when the change had to wait for another one to the same row.
+func (adapter *Adapter) oneRow(model, where string) string {
+	id := quote(adapter.idFields[model])
+	return where + " AND " + id + " = (SELECT " + id + " FROM " + adapter.table(model) + where + " LIMIT 1)"
 }
 
 func (adapter *Adapter) condition(

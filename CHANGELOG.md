@@ -4,6 +4,14 @@ All notable changes are documented here. Releases follow Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+
+- Experimental `plugin/oauthprovider`: a port of the parts of Better Auth's
+  `oauth-provider` and `cimd` plugins that MCP clients use. It covers public
+  clients from a fixed list, with PKCE, consent, refresh tokens and
+  revocation, and is compared with Better Auth 1.7.7 by test. See ADR 0023 and
+  the OAuth provider guide.
+
 ### Changed
 
 - Go 1.26 is now the oldest supported version. The fixed releases of
@@ -14,6 +22,15 @@ All notable changes are documented here. Releases follow Semantic Versioning.
 - A SAML response can hold at most about 1,000 XML elements, a limit of the
   fixed `goxmldsig`. A user in more groups than that can sign in only if the
   identity provider sends fewer groups. The error now says so.
+
+### Fixed
+
+- The MongoDB adapter returns nested documents as plain maps, not as the
+  driver's `bson.D`. Before this, `verification.metadata` read as empty.
+- The SQL adapters check the conditions of a one-row update, increment or
+  delete again when it had to wait for another change to the same row. Before
+  this, two session renewals at the same moment could both succeed on
+  PostgreSQL. The adapter conformance suite now tests it.
 
 ### Security
 

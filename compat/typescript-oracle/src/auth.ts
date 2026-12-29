@@ -1,4 +1,6 @@
 import { Database } from "bun:sqlite";
+import { cimd } from "@better-auth/cimd";
+import { oauthProvider } from "@better-auth/oauth-provider";
 import { betterAuth } from "better-auth";
 import type { BetterAuthPlugin } from "better-auth";
 import {
@@ -264,3 +266,67 @@ export const twoProvidersAuth = createAuth(
     ],
   },
 );
+
+// OAuth provider instances. Two fixed client documents take the place of real
+// sites. Opaque tokens, like the Go port.
+export const oauthClientDocuments: Record<string, object> = Object.fromEntries(
+  [
+    ["https://app.example.com/client.json", "https://app.example.com/callback"],
+    ["https://cli.example.com/client.json", "http://localhost/callback"],
+  ].map(([id, redirectURI]) => [
+    id,
+    {
+      client_id: id,
+      client_name: "Test App",
+      client_uri: new URL(id!).origin,
+      redirect_uris: [redirectURI],
+      grant_types: ["authorization_code", "refresh_token"],
+      response_types: ["code"],
+      token_endpoint_auth_method: "none",
+    },
+  ]),
+);
+
+const oauthProviderAuth = (
+  suffix: string,
+  options: Partial<Parameters<typeof oauthProvider>[0]> = {},
+) =>
+  ottAuth(suffix, {
+    plugins: [
+      oauthProvider({
+        loginPage: "/login",
+        consentPage: "/connect",
+        scopes: ["sites:read", "forms:read", "offline_access"],
+        resources: [
+          "https://auth.example.com/mcp",
+          "https://auth.example.com/other",
+        ],
+        // The Go port lets every listed client use every resource.
+        enforcePerClientResources: false,
+        disableJwtPlugin: true,
+        silenceWarnings: { oauthAuthServerConfig: true },
+        ...options,
+      }),
+      cimd({
+        async fetchClientMetadataResource(input) {
+          const document =
+            oauthClientDocuments[
+              input instanceof Request ? input.url : String(input)
+            ];
+          return document
+            ? Response.json(document)
+            : new Response("not found", { status: 404 });
+        },
+      }),
+    ],
+  });
+
+export const oauthProviderAuths: Record<
+  string,
+  ReturnType<typeof createAuth>
+> = {
+  "-oauth": oauthProviderAuth("-oauth"),
+  "-oauth-replay": oauthProviderAuth("-oauth-replay", {
+    refreshTokenReuseInterval: 60,
+  }),
+};

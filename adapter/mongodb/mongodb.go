@@ -611,6 +611,14 @@ func fromMongoValue(value any) any {
 	switch typed := value.(type) {
 	case bson.M:
 		return fromMongoRecord(typed)
+	case bson.D:
+		// The driver decodes a nested document into bson.D, also inside a
+		// bson.M. A nested "_id" is plain data, so it keeps its name.
+		result := make(map[string]any, len(typed))
+		for _, item := range typed {
+			result[item.Key] = fromMongoValue(item.Value)
+		}
+		return result
 	case map[string]any:
 		result := map[string]any{}
 		for key, item := range typed {
