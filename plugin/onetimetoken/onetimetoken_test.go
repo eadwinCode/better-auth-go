@@ -58,12 +58,17 @@ type testServer struct {
 
 func newTestServer(t *testing.T, config Config, configure ...func(*betterauth.Config)) *testServer {
 	t.Helper()
+	// The server and Manager.Generate must share one clock. With the real one,
+	// the test session runs out 30 days after the date below.
+	clock := &movingClock{now: time.Date(2026, 10, 12, 9, 0, 0, 0, time.UTC)}
+	if config.Clock == nil {
+		config.Clock = clock
+	}
 	manager, err := NewManager(config)
 	if err != nil {
 		t.Fatal(err)
 	}
 	database := memory.New()
-	clock := &movingClock{now: time.Date(2026, 10, 12, 9, 0, 0, 0, time.UTC)}
 	serverConfig := betterauth.Config{
 		PublicURL:      "https://auth.example.com",
 		TrustedOrigins: []string{"https://app.example.com"},
