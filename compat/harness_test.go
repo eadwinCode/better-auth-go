@@ -73,6 +73,8 @@ type testClient struct {
 	database *memory.Adapter
 	session  *http.Cookie
 	csrf     *http.Cookie
+	// twoFactor is the cookie of a sign-in that waits for its second factor.
+	twoFactor *http.Cookie
 }
 
 func newBlackBoxServer(t *testing.T) (*testClient, *captureMailer) {
@@ -150,6 +152,9 @@ func (client *testClient) request(
 			request.Header.Set("X-CSRF-Token", client.csrf.Value)
 		}
 	}
+	if client.twoFactor != nil {
+		request.AddCookie(client.twoFactor)
+	}
 	recorder := httptest.NewRecorder()
 	client.handler.ServeHTTP(recorder, request)
 	for _, cookie := range recorder.Result().Cookies() {
@@ -158,6 +163,8 @@ func (client *testClient) request(
 			client.session = cookie
 		case "__Host-better_auth_csrf":
 			client.csrf = cookie
+		case "__Host-better_auth_two_factor":
+			client.twoFactor = cookie
 		}
 	}
 	return recorder

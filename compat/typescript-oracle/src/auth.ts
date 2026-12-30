@@ -13,7 +13,11 @@ import type { GenericOAuthConfig } from "better-auth/plugins";
 import { referenceConfig } from "./config.ts";
 
 export type CapturedMail = {
-  kind: "password-reset" | "email-verification" | "account-deletion";
+  kind:
+    | "password-reset"
+    | "email-verification"
+    | "account-deletion"
+    | "two-factor";
   email: string;
   token: string;
   url: string;
@@ -221,11 +225,28 @@ export const oneTimeTokenAuths: Record<string, ReturnType<typeof createAuth>> =
   };
 
 // Two-factor instances. "-2fa" uses the defaults, so a TOTP enrollment stays
-// pending until verified. "-2fa-skip" marks it verified at once.
+// pending until verified. "-2fa-skip" marks it verified at once. "-2fa-otp"
+// sends codes by email; the suite reads them from the captured mail.
 export const twoFactorAuths: Record<string, ReturnType<typeof createAuth>> = {
   "-2fa": ottAuth("-2fa", { plugins: [twoFactor()] }),
   "-2fa-skip": ottAuth("-2fa-skip", {
     plugins: [twoFactor({ skipVerificationOnEnable: true })],
+  }),
+  "-2fa-otp": ottAuth("-2fa-otp", {
+    plugins: [
+      twoFactor({
+        otpOptions: {
+          async sendOTP({ user, otp }) {
+            capturedMails.push({
+              kind: "two-factor",
+              email: user.email,
+              token: otp,
+              url: "",
+            });
+          },
+        },
+      }),
+    ],
   }),
 };
 

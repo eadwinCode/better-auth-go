@@ -84,6 +84,14 @@ committed.
 - Exceeding the challenge budget destroys the pending login. Exceeding the
   account budget sets a bounded lockout. A successful sign-in verification
   clears the account counter.
+- Only an authenticator code needs a verified `twoFactor` row. Emailed codes and
+  backup codes need two-factor to be on for the user, so an OTP-only user and a
+  user with an unfinished TOTP setup can sign in. An OTP-only user has no row
+  and so no account counter; only the per-challenge budget limits them, as in
+  Better Auth. Better Auth also limits requests by default in production; here
+  the application must set `Config.RateLimiter`.
+- A signed-in check of an emailed code has no challenge, so the code itself
+  counts wrong guesses against the same budget.
 - The pending challenge is atomically consumed before session issuance.
 - Trusted-device records are server-side, user-bound, expiring, revocable, and
   rotated whenever accepted.

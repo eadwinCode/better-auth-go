@@ -14,3 +14,4 @@ go test -race -count=1 ./adapter/sqlite
 go test -race -count=1 ./adapter/postgresql
 go test -race -count=1 ./adapter/mongodb
 go test -race -count=1 ./plugin/oauthprovider
+go test -race -count=1 ./plugin/twofactor

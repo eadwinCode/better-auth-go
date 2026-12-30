@@ -527,8 +527,8 @@ func (instance *runtime) sendOTP(
 	if err != nil {
 		return nil, err
 	}
-	record, err := instance.findTwoFactor(context, state.UserID)
-	if err != nil || state.Pending && !record.Verified {
+	record, err := instance.findVerifiableFactor(context, state)
+	if err != nil {
 		return nil, invalidFactor(err)
 	}
 	if err := instance.assertNotLocked(context, record, state.Pending); err != nil {
@@ -580,8 +580,8 @@ func (instance *runtime) verifyOTP(
 	if err != nil {
 		return nil, err
 	}
-	record, err := instance.findTwoFactor(context, state.UserID)
-	if err != nil || state.Pending && !record.Verified {
+	record, err := instance.findVerifiableFactor(context, state)
+	if err != nil {
 		instance.restoreAttempt(context, state)
 		return nil, invalidFactor(err)
 	}
@@ -600,6 +600,12 @@ func (instance *runtime) verifyOTP(
 		instance.restoreAttempt(context, state)
 		return nil, invalidFactor(err)
 	}
+	// A signed-in check has no sign-in budget, so each code counts its own wrong
+	// guesses. A spent code stays consumed, and the user must ask for a new one.
+	if metadata.Attempts >= instance.config.ChallengeMaxAttempts {
+		instance.restoreAttempt(context, state)
+		return nil, tooManyAttempts(nil)
+	}
 	valid := subtle.ConstantTimeCompare(
 		[]byte(metadata.CodeHash),
 		[]byte(betterauth.HashToken(stringBody(context, "code"))),
@@ -607,6 +613,7 @@ func (instance *runtime) verifyOTP(
 	if !valid {
 		expires, timeErr := timeValue(otpRow["expiresAt"])
 		if timeErr == nil {
+			metadata.Attempts++
 			_ = instance.createVerification(
 				context, context.Database, verificationOTP, value, expires, metadata,
 			)
@@ -678,8 +685,8 @@ func (instance *runtime) verifyBackupCode(
 	if err != nil {
 		return nil, err
 	}
-	record, err := instance.findTwoFactor(context, state.UserID)
-	if err != nil || state.Pending && !record.Verified {
+	record, err := instance.findVerifiableFactor(context, state)
+	if err != nil || record.ID == "" {
 		instance.restoreAttempt(context, state)
 		return nil, invalidFactor(err)
 	}
@@ -820,7 +827,7 @@ func (instance *runtime) completeVerification(
 		if err != nil {
 			return nil, err
 		}
-		if !record.Verified {
+		if record.ID != "" && !record.Verified {
 			if err := instance.rotateAuthenticatedSession(context, response); err != nil {
 				return nil, err
 			}
@@ -946,6 +953,9 @@ func (instance *runtime) recordFailure(
 	context *betterauth.HookContext,
 	record twoFactorRecord,
 ) error {
+	if record.ID == "" {
+		return nil // Emailed codes only: there is no row to count on.
+	}
 	updated, err := context.Database.IncrementOne(context.Context, betterauth.IncrementQuery{
 		Model:     ModelTwoFactor,
 		Where:     []betterauth.Where{betterauth.Eq("id", record.ID)},
@@ -983,6 +993,9 @@ func (instance *runtime) resetFailures(
 	context *betterauth.HookContext,
 	record twoFactorRecord,
 ) error {
+	if record.ID == "" {
+		return nil
+	}
 	_, err := context.Database.Update(context.Context, betterauth.UpdateQuery{
 		Model: ModelTwoFactor,
 		Where: []betterauth.Where{betterauth.Eq("id", record.ID)},
@@ -1063,17 +1076,9 @@ func (instance *runtime) interceptCredentialSignIn(
 	if err := json.Unmarshal(response.Body, &signIn); err != nil || signIn.User.ID == "" {
 		return nil
 	}
-	userRow, err := context.Database.FindOne(context.Context, betterauth.FindOneQuery{
-		Model:  betterauth.ModelUser,
-		Where:  []betterauth.Where{betterauth.Eq("id", signIn.User.ID)},
-		Select: []string{"twoFactorEnabled"},
-	})
-	if err != nil {
+	enabled, err := twoFactorEnabled(context, signIn.User.ID)
+	if err != nil || !enabled {
 		return err
-	}
-	enabled, _ := userRow["twoFactorEnabled"].(bool)
-	if !enabled {
-		return nil
 	}
 	record, recordErr := instance.findTwoFactor(context, signIn.User.ID)
 	hasTOTP := recordErr == nil && record.Verified && !instance.config.DisableTOTP
@@ -1174,15 +1179,10 @@ func (instance *runtime) enrichUserResponse(
 	if userID == "" {
 		return nil
 	}
-	row, err := context.Database.FindOne(context.Context, betterauth.FindOneQuery{
-		Model:  betterauth.ModelUser,
-		Where:  []betterauth.Where{betterauth.Eq("id", userID)},
-		Select: []string{"twoFactorEnabled"},
-	})
+	enabled, err := twoFactorEnabled(context, userID)
 	if err != nil {
 		return err
 	}
-	enabled, _ := row["twoFactorEnabled"].(bool)
 	user["twoFactorEnabled"] = enabled
 	body["user"] = user
 	return response.SetJSON(body)
