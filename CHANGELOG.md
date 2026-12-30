@@ -4,6 +4,26 @@ All notable changes are documented here. Releases follow Semantic Versioning.
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-30
+
+This release adds an experimental OAuth provider plugin, so AI apps can act
+for a signed-in user, and updates five dependencies with known
+vulnerabilities. It still tracks Better Auth TypeScript **1.7.7**. The exported
+API only gains items, and databases from v1.1.0 need no schema change unless
+you turn on the new plugin.
+
+### Upgrading from 1.1.0
+
+- **Go:** build with Go 1.26 or newer.
+- **SAML sign-in:** before you upgrade, check that each identity provider sends
+  an `AudienceRestriction` with your `spEntityId` and a `bearer`
+  `SubjectConfirmation`. Sign-in fails without them.
+- **Your own database adapter:** the conformance suite in `adaptertest` has a
+  new test, "guarded changes have one winner". An adapter that fails it can let
+  one token be used twice.
+- **OAuth provider:** run `Migrate` with `Server.Schema()`, or `EnsureIndexes`
+  on MongoDB, after you add the plugin.
+
 ### Added
 
 - Experimental `plugin/oauthprovider`: a port of the parts of Better Auth's
@@ -319,7 +339,8 @@ built from unreleased `main` should follow `migration/v17/README.md`.
 - Session listing now requires a fresh session, and reports the upstream
   `SESSION_NOT_FRESH` error when freshness has expired.
 
-[Unreleased]: https://github.com/eadwinCode/better-auth-go/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/eadwinCode/better-auth-go/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/eadwinCode/better-auth-go/releases/tag/v1.2.0
 [1.1.0]: https://github.com/eadwinCode/better-auth-go/releases/tag/v1.1.0
 [1.0.2]: https://github.com/eadwinCode/better-auth-go/releases/tag/v1.0.2
 [1.0.1]: https://github.com/eadwinCode/better-auth-go/releases/tag/v1.0.1
