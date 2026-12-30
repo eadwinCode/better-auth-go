@@ -8,16 +8,27 @@ All notable changes are documented here. Releases follow Semantic Versioning.
 
 This release adds an experimental OAuth provider plugin, so AI apps can act
 for a signed-in user, and updates five dependencies with known
-vulnerabilities. It still tracks Better Auth TypeScript **1.7.7**. The exported
-API only gains items, and databases from v1.1.0 need no schema change unless
-you turn on the new plugin.
+vulnerabilities. **If you use MongoDB, upgrade:** password reset, email
+verification and social sign-in did not work there. The release still tracks
+Better Auth TypeScript **1.7.7**. The exported API only gains items, and
+databases from v1.1.0 need no schema change unless you turn on the new plugin.
 
 ### Upgrading from 1.1.0
 
 - **Go:** build with Go 1.26 or newer.
 - **SAML sign-in:** before you upgrade, check that each identity provider sends
   an `AudienceRestriction` with your `spEntityId` and a `bearer`
-  `SubjectConfirmation`. Sign-in fails without them.
+  `SubjectConfirmation`. Sign-in fails without them. It also fails when a
+  response has more than about 1,000 XML elements, for example for a user in
+  very many groups.
+- **MongoDB:** nested documents that you read through the adapter are now
+  `map[string]any`, not `bson.D`. Your code still compiles, but a type check
+  for `bson.D` stops matching. Outbox events delivered before the upgrade had
+  an empty payload and are not sent again, so check whether your handlers
+  missed something.
+- **Two-factor by emailed code:** set `Config.RateLimiter`. A user with emailed
+  codes only has no account lockout, and the server has no rate limits without
+  it. See the two-factor guide.
 - **Your own database adapter:** the conformance suite in `adaptertest` has a
   new test, "guarded changes have one winner". An adapter that fails it can let
   one token be used twice.
@@ -41,12 +52,17 @@ you turn on the new plugin.
   `SubjectConfirmation`. Before, a response without them was accepted.
 - A SAML response can hold at most about 1,000 XML elements, a limit of the
   fixed `goxmldsig`. A user in more groups than that can sign in only if the
-  identity provider sends fewer groups. The error now says so.
+  identity provider sends fewer groups. The error now says so. SAML logout has
+  the same limit, and answers 400 above it.
 
 ### Fixed
 
 - The MongoDB adapter returns nested documents as plain maps, not as the
-  driver's `bson.D`. Before this, `verification.metadata` read as empty.
+  driver's `bson.D`. Before this, the data stored with a token read as empty.
+  With the driver's default settings, that broke password reset, email
+  verification, email change, account deletion by email, social sign-in, SSO
+  and one-time tokens on MongoDB. Outbox events reached their handlers with an
+  empty payload.
 - The SQL adapters check the conditions of a one-row update, increment or
   delete again when it had to wait for another change to the same row. Before
   this, two session renewals at the same moment could both succeed on
