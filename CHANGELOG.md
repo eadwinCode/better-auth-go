@@ -31,6 +31,13 @@ All notable changes are documented here. Releases follow Semantic Versioning.
   delete again when it had to wait for another change to the same row. Before
   this, two session renewals at the same moment could both succeed on
   PostgreSQL. The adapter conformance suite now tests it.
+- Two-factor: a user who turned on emailed codes only (`method: "otp"`) can
+  sign in. Before, `/two-factor/send-otp` answered 401 and they were locked
+  out. The same happened, also for backup codes, to a user who had started an
+  authenticator setup without finishing it.
+- Two-factor: when a signed-in user checks an emailed code, the code stops
+  working after `ChallengeMaxAttempts` wrong guesses (5 by default). Before,
+  there was no limit until the code ran out.
 
 ### Security
 

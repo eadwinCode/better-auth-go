@@ -99,6 +99,22 @@ backup-code verification share the pending challenge's attempt budget with
 TOTP. Consecutive failures across new challenges also produce a durable,
 bounded account lockout.
 
+A user who enabled `method: "otp"` only has no `twoFactor` row. Emailed codes
+work for them, but there is nowhere to count failures across sign-ins, so only
+the budget of each challenge applies (`ChallengeMaxAttempts`, 5 by default; a
+new code does not reset it). Better Auth does not count them across sign-ins
+either, but in production it limits requests by default. This server has no
+rate limits until you set `Config.RateLimiter`, so set one: it is what slows
+down repeated sign-ins.
+
+A signed-in user can check an emailed code too. Each code accepts
+`ChallengeMaxAttempts` wrong guesses, then the answer is 429 and the user has to
+ask for a new code.
+
+An unfinished authenticator setup does not lock a user out. Until the first
+authenticator code succeeds, a user who already has two-factor on signs in with
+an emailed code or with one of the new backup codes.
+
 ## Trusted devices
 
 Passing `"trustDevice": true` after a successful second factor creates a
@@ -129,7 +145,9 @@ and fresh-session policy. Prefer regeneration when users need recovery material.
 The endpoint paths and primary bodies follow Better Auth v1.6. The Go plugin is
 stricter by requiring encryption, fresh sessions for secret-bearing management,
 host-only `__Host-` cookies, hash-only bearer storage, and server-only recovery
-code viewing. `AllowPasswordless` never bypasses a password for an account that
+code viewing. Better Auth also turns two-factor on when a signed-in user checks
+an emailed code; here only `/two-factor/enable` does that, because it asks for
+the password. `AllowPasswordless` never bypasses a password for an account that
 has credential login enabled.
 
 See [ADR 0005](./adr/0005-two-factor-authentication.md) for the complete threat

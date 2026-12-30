@@ -40,6 +40,46 @@ func (instance *runtime) findTwoFactor(
 	return twoFactorFromRecord(row)
 }
 
+// findVerifiableFactor reads the row behind an emailed code or a backup code.
+//
+// Unlike an authenticator code, these do not need a verified row. A user who
+// turned on emailed codes only has no row at all, and gets an empty record. A
+// user who did not finish the authenticator setup has an unverified one. Both
+// are fine while two-factor is on for the user, as in Better Auth.
+func (instance *runtime) findVerifiableFactor(
+	context *betterauth.HookContext,
+	state verificationState,
+) (twoFactorRecord, error) {
+	record, err := instance.findTwoFactor(context, state.UserID)
+	if err != nil && !errors.Is(err, betterauth.ErrNotFound) {
+		return twoFactorRecord{}, err
+	}
+	if err == nil && (record.Verified || !state.Pending) {
+		return record, nil
+	}
+	enabled, err := twoFactorEnabled(context, state.UserID)
+	if err != nil {
+		return twoFactorRecord{}, err
+	}
+	if !enabled {
+		return twoFactorRecord{}, betterauth.ErrNotFound
+	}
+	return record, nil
+}
+
+func twoFactorEnabled(context *betterauth.HookContext, userID string) (bool, error) {
+	row, err := context.Database.FindOne(context.Context, betterauth.FindOneQuery{
+		Model:  betterauth.ModelUser,
+		Where:  []betterauth.Where{betterauth.Eq("id", userID)},
+		Select: []string{"twoFactorEnabled"},
+	})
+	if err != nil {
+		return false, err
+	}
+	enabled, _ := row["twoFactorEnabled"].(bool)
+	return enabled, nil
+}
+
 func twoFactorFromRecord(row betterauth.Record) (twoFactorRecord, error) {
 	var result twoFactorRecord
 	var ok bool
