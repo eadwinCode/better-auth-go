@@ -6,16 +6,18 @@ All notable changes are documented here. Releases follow Semantic Versioning.
 
 ## [1.2.1] - 2027-01-02
 
-This release fixes password reset: the old sessions now end together with the
-password change, before your `OnPasswordReset` hook runs. It still tracks
-Better Auth TypeScript **1.7.7**. The exported API is the same as in v1.2.0,
-and databases need no change.
+This release fixes password reset. With `RevokeSessionsOnPasswordReset`, which
+is off by default, the old sessions now end together with the password change,
+before your `OnPasswordReset` hook runs. It still tracks Better Auth TypeScript
+**1.7.7**. The exported API is the same as in v1.2.0, and databases need no
+change.
 
 ### Upgrading from 1.2.0
 
 - An `OnPasswordReset` hook that returns an error still makes the request fail
-  with 500, but the new password is saved and the sessions are ended by then.
-  A hook that needs the user's active sessions no longer finds them.
+  with 500, and the new password is saved by then, as before. With
+  `RevokeSessionsOnPasswordReset` the sessions are ended by then too, so a hook
+  that needs the user's active sessions no longer finds them.
 - The context of an `OnPasswordReset` hook now ends after 30 seconds. Move work
   that takes longer to a background job.
 - With `RevokeSessionsOnPasswordReset`, a plugin's database hooks on sessions
@@ -29,8 +31,6 @@ and databases need no change.
   Better Auth 1.7.7 does. Before, the hook ran first, and an error from it left
   the old sessions signed in. If the sessions cannot be ended, the password
   stays as it was and the reset link can be used again.
-- A sign-in with the old password that overlaps a reset no longer keeps its
-  session, unless it saves the session after the reset has finished.
 - `OnPasswordReset` also runs when a plugin's after hook fails once the reset
   is saved. The request still fails with 500.
 - Password reset answers 400 "Invalid token" only for a token that is bad or
