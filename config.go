@@ -97,8 +97,10 @@ type EmailPasswordConfig struct {
 	// RevokeSessionsOnPasswordReset atomically revokes every active user
 	// session when a reset token is consumed. Better Auth defaults to false.
 	RevokeSessionsOnPasswordReset bool
-	// OnPasswordReset runs after the password is durably replaced and before
-	// optional session revocation.
+	// OnPasswordReset runs after the password is durably replaced and, with
+	// RevokeSessionsOnPasswordReset, after the user's sessions are revoked. An
+	// error makes the request fail, but undoes neither. Its context has a limit
+	// of 30 seconds and is not canceled when the browser disconnects.
 	OnPasswordReset UserLifecycleHook
 	// OnExistingUserSignUp receives an existing user only through the
 	// application-owned background runner. Its result never changes the

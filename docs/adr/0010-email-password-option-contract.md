@@ -42,7 +42,16 @@ creation for a newly registered user.
 6. Password reset consumes the token and changes or creates the credential
    account atomically. It does not sign the browser in. Existing sessions are
    revoked in the same transaction only when
-   `RevokeSessionsOnPasswordReset` is enabled.
+   `RevokeSessionsOnPasswordReset` is enabled. `OnPasswordReset` runs after
+   that transaction, as in Better Auth v1.7.7. Until v1.2.0 the Go code ran the
+   hook before it revoked the sessions, in a separate step.
+   Three details are stricter than, or differ from, Better Auth v1.7.7. The
+   sessions are revoked once more after the commit, for a sign-in that read the
+   old password just before it; one that saves its session later still is not
+   caught. `OnPasswordReset` runs even if a plugin's after hook failed once the
+   reset was saved, or the browser disconnected. Inside the transaction the account is written before the
+   sessions, the order a password change and a user deletion use, so they
+   cannot deadlock.
 7. Missing-user and missing-credential sign-in paths perform password hashing
    before returning the generic credential error to reduce timing-based email
    enumeration.

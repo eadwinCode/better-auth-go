@@ -285,13 +285,14 @@ func (s *databaseStore) UnlinkAccountByID(
 
 func (s *databaseStore) DeleteUser(ctx context.Context, userID string) error {
 	return s.db.Transaction(ctx, func(tx DatabaseAdapter) error {
+		// The account first, like a password reset: two orders could deadlock.
 		if _, err := tx.DeleteMany(ctx, DeleteQuery{
-			Model: ModelSession, Where: []Where{Eq("userId", userID)},
+			Model: ModelAccount, Where: []Where{Eq("userId", userID)},
 		}); err != nil {
 			return err
 		}
 		if _, err := tx.DeleteMany(ctx, DeleteQuery{
-			Model: ModelAccount, Where: []Where{Eq("userId", userID)},
+			Model: ModelSession, Where: []Where{Eq("userId", userID)},
 		}); err != nil {
 			return err
 		}
@@ -697,6 +698,7 @@ func (s *databaseStore) ConsumePasswordReset(
 	ctx context.Context,
 	hash string,
 	passwordHash string,
+	revokeSessions bool,
 	now time.Time,
 ) (User, error) {
 	var user User
@@ -710,12 +712,19 @@ func (s *databaseStore) ConsumePasswordReset(
 			return err
 		}
 		if token == nil {
-			return ErrReplay
+			return errPasswordResetToken
 		}
 		metadata := recordStringMap(token["metadata"])
 		userID := metadata["userId"]
-		if userID == "" {
-			return ErrReplay
+		userRow, err := tx.FindOne(ctx, FindOneQuery{Model: ModelUser, Where: []Where{Eq("id", userID)}})
+		if err != nil && !errors.Is(err, ErrNotFound) {
+			return err
+		}
+		if userRow == nil {
+			return errPasswordResetToken // the user was deleted
+		}
+		if user, err = userFromRecord(userRow); err != nil {
+			return err
 		}
 		where := append(credentialIdentityWhere(userID), Eq("userId", userID))
 		account, err := tx.Update(ctx, UpdateQuery{Model: ModelAccount, Where: where,
@@ -734,12 +743,13 @@ func (s *databaseStore) ConsumePasswordReset(
 				return err
 			}
 		}
-		userRow, err := tx.FindOne(ctx, FindOneQuery{Model: ModelUser, Where: []Where{Eq("id", userID)}})
-		if err != nil {
-			return err
+		// After the account, like a password change: two orders could deadlock.
+		if revokeSessions {
+			if err := (&databaseStore{db: tx}).RevokeUserSessions(ctx, userID, now); err != nil {
+				return err
+			}
 		}
-		user, err = userFromRecord(userRow)
-		return err
+		return nil
 	})
 	return user, err
 }

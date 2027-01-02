@@ -178,7 +178,8 @@ sign-in until it is consumed.
 
 Password reset does not sign in the reset browser. Better Auth's compatible
 default preserves existing sessions; set `RevokeSessionsOnPasswordReset` when a
-reset must terminate every device. Passwords default to 8–128 bytes, and reset
+reset must terminate every device. The sessions end together with the password
+change, before `OnPasswordReset` runs. Passwords default to 8–128 bytes, and reset
 and verification tokens default to a one-hour lifetime. Applications can
 override the existing `MinPasswordBytes`, `MaxPasswordBytes`,
 `PasswordResetTTL`, and `EmailVerificationTTL` fields.
