@@ -327,6 +327,11 @@ func (s *Server) handleDeleteUser(w http.ResponseWriter, r *http.Request) error 
 	if err := s.decodeOptionalJSON(w, r, &input); err != nil {
 		return err
 	}
+	// Better Auth rate limits before the handler runs, so a wrong password
+	// below still counts toward the limit.
+	if err := s.rateLimit(r.Context(), r, "delete-user", HashToken(user.ID)); err != nil {
+		return err
+	}
 	callbackURLInput := input.CallbackURL
 	if callbackURLInput == "" &&
 		input.Token == "" &&
@@ -359,9 +364,6 @@ func (s *Server) handleDeleteUser(w http.ResponseWriter, r *http.Request) error 
 		if !verification.Valid {
 			return publicError(CodeInvalidPassword, "Invalid password", http.StatusBadRequest, nil)
 		}
-	}
-	if err := s.rateLimit(r.Context(), r, "delete-user", HashToken(user.ID)); err != nil {
-		return err
 	}
 	if input.Token != "" {
 		if err := s.consumeUserDeletionToken(r, user.ID, input.Token); err != nil {

@@ -4,6 +4,18 @@ All notable changes are documented here. Releases follow Semantic Versioning.
 
 ## [Unreleased]
 
+## [1.2.2] - 2027-01-02
+
+This release limits password guesses on `/delete-user`. It still tracks Better
+Auth TypeScript **1.7.7**. The exported API is the same as in v1.2.1, and
+databases need no change.
+
+### Fixed
+
+- `/delete-user` asks the rate limiter before it checks the password, as Better
+  Auth does. Before, wrong passwords were not counted, so someone with an open
+  session could guess the password without a limit.
+
 ## [1.2.1] - 2027-01-02
 
 This release fixes password reset. With `RevokeSessionsOnPasswordReset`, which
@@ -392,7 +404,8 @@ built from unreleased `main` should follow `migration/v17/README.md`.
 - Session listing now requires a fresh session, and reports the upstream
   `SESSION_NOT_FRESH` error when freshness has expired.
 
-[Unreleased]: https://github.com/eadwinCode/better-auth-go/compare/v1.2.1...HEAD
+[Unreleased]: https://github.com/eadwinCode/better-auth-go/compare/v1.2.2...HEAD
+[1.2.2]: https://github.com/eadwinCode/better-auth-go/releases/tag/v1.2.2
 [1.2.1]: https://github.com/eadwinCode/better-auth-go/releases/tag/v1.2.1
 [1.2.0]: https://github.com/eadwinCode/better-auth-go/releases/tag/v1.2.0
 [1.1.0]: https://github.com/eadwinCode/better-auth-go/releases/tag/v1.1.0
