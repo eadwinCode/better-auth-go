@@ -156,7 +156,9 @@ do. It does not say what the user may do, so check that too.
 
 - `Disconnect` removes one consent and its tokens, `DisconnectUser` all of a
   user's. Read the `oauthConsent` table to show a list of connected apps.
-- Call `DisconnectUser` from `EmailPasswordConfig.OnPasswordReset`.
+- Call `DisconnectUser` from `EmailPasswordConfig.OnPasswordReset`, and return
+  its error. The password is changed and, with `RevokeSessionsOnPasswordReset`,
+  the sessions are ended by then, so the error undoes neither.
 - Signing out ends the access tokens made in that session, and codes that were
   not used yet. An app with a refresh token gets a new one and stays connected.
 - `/refresh-session` and `/change-password` replace the session, so they do the

@@ -214,7 +214,11 @@ type authStore interface {
 
 	PutOneTimeToken(context.Context, OneTimeToken) error
 	HasOneTimeToken(context.Context, OneTimePurpose, string, time.Time) (bool, error)
-	ConsumePasswordReset(context.Context, string, string, time.Time) (User, error)
+	// ConsumePasswordReset uses the token, replaces the password and, when
+	// asked, ends every session of the user: all of it or nothing. A bad or
+	// used token is errPasswordResetToken. With a committedHookError all of it
+	// is done, and the user is returned too.
+	ConsumePasswordReset(ctx context.Context, hash, passwordHash string, revokeSessions bool, now time.Time) (User, error)
 	ConsumeEmailVerification(context.Context, string, time.Time) (User, error)
 	VerifyUserEmail(context.Context, string, time.Time) (User, error)
 

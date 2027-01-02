@@ -100,7 +100,9 @@ v1.6.26 behavior for `disableSignUp`, `autoSignIn`,
 `requireEmailVerification`, `revokeSessionsOnPasswordReset`, `sendOnSignUp`,
 `sendOnSignIn`, `autoSignInAfterVerification`, `onPasswordReset`,
 `onExistingUserSignUp`, `customSyntheticUser`, and the before/after
-verification callbacks.
+verification callbacks. One part follows v1.7.7 instead: a password reset
+revokes the sessions before `onPasswordReset` runs (see
+[ADR 0010](../adr/0010-email-password-option-contract.md)).
 
 - `autoSignIn` defaults to `true`; `rememberMe:false` uses a 24-hour signup
   session.

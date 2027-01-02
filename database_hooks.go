@@ -55,6 +55,16 @@ type hookedDatabaseAdapter struct {
 	deferred *[]deferredDatabaseHook
 }
 
+// committedHookError is an after hook's failure once the transaction is
+// committed: the change stays.
+type committedHookError struct{ err error }
+
+func (e *committedHookError) Error() string {
+	return fmt.Sprintf("betterauth: database committed but after hook failed: %v", e.err)
+}
+
+func (e *committedHookError) Unwrap() error { return e.err }
+
 type deferredDatabaseHook struct {
 	ctx          context.Context
 	registration databaseHookRegistration
@@ -257,7 +267,7 @@ func (adapter *hookedDatabaseAdapter) Transaction(ctx context.Context, callback 
 	for _, effect := range deferred {
 		if err := callDatabaseHook(effect.ctx, effect.registration,
 			effect.registration.hook.After, effect.state); err != nil {
-			return fmt.Errorf("betterauth: database committed but after hook failed: %w", err)
+			return &committedHookError{err: err}
 		}
 	}
 	return nil

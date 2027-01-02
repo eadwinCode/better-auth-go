@@ -1,7 +1,9 @@
 package betterauth
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -101,6 +103,13 @@ type resetPasswordRequest struct {
 	NewPassword string `json:"newPassword"`
 }
 
+// errPasswordResetToken is a reset token that is unknown, expired or used, or
+// whose user is gone.
+var errPasswordResetToken = fmt.Errorf("password reset token: %w", ErrReplay)
+
+// passwordResetFollowUpTimeout limits what runs after a reset is saved.
+const passwordResetFollowUpTimeout = 30 * time.Second
+
 func (s *Server) handleResetPassword(w http.ResponseWriter, r *http.Request) error {
 	var input resetPasswordRequest
 	if err := s.decodeJSON(w, r, &input); err != nil {
@@ -126,32 +135,34 @@ func (s *Server) handleResetPassword(w http.ResponseWriter, r *http.Request) err
 		r.Context(),
 		HashToken(input.Token),
 		passwordHash,
+		s.cfg.EmailPassword.RevokeSessionsOnPasswordReset,
 		s.cfg.Clock.Now().UTC(),
 	)
-	if err != nil {
+	// Not errors.As: a plugin's hook can wrap a committedHookError of its own
+	// transaction, and then this reset was undone.
+	_, committed := err.(*committedHookError)
+	switch {
+	case err == nil, committed:
+	case errors.Is(err, errPasswordResetToken):
 		return publicError(CodeInvalidToken, "Invalid token", http.StatusBadRequest, err)
+	default:
+		return publicError(CodeInternal, "Password reset could not be completed.", http.StatusInternalServerError, err)
+	}
+	// The reset is saved. What follows runs even if a part of it fails or the
+	// browser is gone: each part takes access away from whoever had the old
+	// password, and the link cannot be used again.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), passwordResetFollowUpTimeout)
+	defer cancel()
+	if s.cfg.EmailPassword.RevokeSessionsOnPasswordReset {
+		// A sign-in that read the old password just before the commit may have
+		// made its session after the others were ended.
+		err = errors.Join(err, s.store.RevokeUserSessions(ctx, user.ID, s.cfg.Clock.Now().UTC()))
 	}
 	if s.cfg.EmailPassword.OnPasswordReset != nil {
-		if err := s.cfg.EmailPassword.OnPasswordReset(r.Context(), user); err != nil {
-			return publicError(
-				CodeInternal,
-				"Password reset could not be completed.",
-				http.StatusInternalServerError,
-				err,
-			)
-		}
+		err = errors.Join(err, s.cfg.EmailPassword.OnPasswordReset(ctx, user))
 	}
-	if s.cfg.EmailPassword.RevokeSessionsOnPasswordReset {
-		if err := s.store.RevokeUserSessions(
-			r.Context(), user.ID, s.cfg.Clock.Now().UTC(),
-		); err != nil {
-			return publicError(
-				CodeInternal,
-				"Password reset could not be completed.",
-				http.StatusInternalServerError,
-				err,
-			)
-		}
+	if err != nil {
+		return publicError(CodeInternal, "The password was changed, but a later step failed.", http.StatusInternalServerError, err)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"status": true})
 	return nil

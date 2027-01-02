@@ -4,6 +4,34 @@ All notable changes are documented here. Releases follow Semantic Versioning.
 
 ## [Unreleased]
 
+### Fixed
+
+- Password reset with `RevokeSessionsOnPasswordReset` now ends the user's
+  sessions together with the password change, before `OnPasswordReset` runs, as
+  Better Auth 1.7.7 does. Before, the hook ran first, and an error from it left
+  the old sessions signed in. If the sessions cannot be ended, the password
+  stays as it was and the reset link can be used again.
+- A sign-in with the old password that overlaps a reset no longer keeps its
+  session, unless it saves the session after the reset has finished.
+- `OnPasswordReset` also runs when a plugin's after hook fails once the reset
+  is saved. The request still fails with 500.
+- Password reset answers 400 "Invalid token" only for a token that is bad or
+  used, or whose user is gone. Any other failure is a 500. If the password was
+  saved by then, the message says so.
+- A browser that disconnects no longer cancels `OnPasswordReset`. The hook has
+  30 seconds.
+- Deleting a user changes the account before the sessions, as a password reset
+  does, so the two cannot deadlock.
+
+### Upgrading
+
+- An `OnPasswordReset` hook that returns an error still makes the request fail
+  with 500, but the new password is saved and the sessions are ended by then.
+  A hook that needs the user's active sessions no longer finds them.
+- With `RevokeSessionsOnPasswordReset`, a plugin's database hooks on sessions
+  run twice for each reset. The second time there is usually nothing left to
+  end, and the after hook gets a count of 0.
+
 ## [1.2.0] - 2026-12-30
 
 This release adds an experimental OAuth provider plugin, so AI apps can act
