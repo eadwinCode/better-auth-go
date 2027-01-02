@@ -4,6 +4,24 @@ All notable changes are documented here. Releases follow Semantic Versioning.
 
 ## [Unreleased]
 
+## [1.2.1] - 2027-01-02
+
+This release fixes password reset: the old sessions now end together with the
+password change, before your `OnPasswordReset` hook runs. It still tracks
+Better Auth TypeScript **1.7.7**. The exported API is the same as in v1.2.0,
+and databases need no change.
+
+### Upgrading from 1.2.0
+
+- An `OnPasswordReset` hook that returns an error still makes the request fail
+  with 500, but the new password is saved and the sessions are ended by then.
+  A hook that needs the user's active sessions no longer finds them.
+- The context of an `OnPasswordReset` hook now ends after 30 seconds. Move work
+  that takes longer to a background job.
+- With `RevokeSessionsOnPasswordReset`, a plugin's database hooks on sessions
+  run twice for each reset. The second time there is usually nothing left to
+  end, and the after hook gets a count of 0.
+
 ### Fixed
 
 - Password reset with `RevokeSessionsOnPasswordReset` now ends the user's
@@ -22,15 +40,6 @@ All notable changes are documented here. Releases follow Semantic Versioning.
   30 seconds.
 - Deleting a user changes the account before the sessions, as a password reset
   does, so the two cannot deadlock.
-
-### Upgrading
-
-- An `OnPasswordReset` hook that returns an error still makes the request fail
-  with 500, but the new password is saved and the sessions are ended by then.
-  A hook that needs the user's active sessions no longer finds them.
-- With `RevokeSessionsOnPasswordReset`, a plugin's database hooks on sessions
-  run twice for each reset. The second time there is usually nothing left to
-  end, and the after hook gets a count of 0.
 
 ## [1.2.0] - 2026-12-30
 
@@ -383,7 +392,8 @@ built from unreleased `main` should follow `migration/v17/README.md`.
 - Session listing now requires a fresh session, and reports the upstream
   `SESSION_NOT_FRESH` error when freshness has expired.
 
-[Unreleased]: https://github.com/eadwinCode/better-auth-go/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/eadwinCode/better-auth-go/compare/v1.2.1...HEAD
+[1.2.1]: https://github.com/eadwinCode/better-auth-go/releases/tag/v1.2.1
 [1.2.0]: https://github.com/eadwinCode/better-auth-go/releases/tag/v1.2.0
 [1.1.0]: https://github.com/eadwinCode/better-auth-go/releases/tag/v1.1.0
 [1.0.2]: https://github.com/eadwinCode/better-auth-go/releases/tag/v1.0.2
